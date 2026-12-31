@@ -1,56 +1,130 @@
-/*
- * Copyright 2026 Vincent Tsen
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-package vtsen.hashnode.dev.newemptycomposeapp.ui
+package vtsen.hashnode.dev.newemptycomposeapp
 
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.repeatOnLifecycle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import vtsen.hashnode.dev.newemptycomposeapp.ui.screens.MainScreen
-import vtsen.hashnode.dev.newemptycomposeapp.ui.theme.NewEmptyComposeAppTheme
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.Toast
 
-class MainActivity : ComponentActivity() {
+class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        setupSplashScreen()
-
         super.onCreate(savedInstanceState)
 
-        setContent {
-            NewEmptyComposeAppTheme {
-                MainScreen()
-            }
+        val botao = Button(this).apply {
+            text = "INICIAR"
+            textSize = 20f
+            setOnClickListener { iniciar() }
+        }
+
+        val tela = FrameLayout(this).apply {
+            fitsSystemWindows = true
+            addView(botao, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            ).apply { setMargins(48, 48, 48, 96) })
+        }
+        setContentView(tela)
+    }
+
+    private fun iniciar() {
+        val servico = ScrollService.instancia
+        if (servico == null) {
+            Toast.makeText(this, "Ative o Auto Scroll em Acessibilidade", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        } else {
+            servico.comecar()
+            moveTaskToBack(true)
+        }
+    }
+}
+
+class ScrollService : AccessibilityService() {
+
+    companion object {
+        var instancia: ScrollService? = null
+        private const val INTERVALO = 10_000L // 10 segundos
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var botaoParar: Button? = null
+
+    private val rolar = object : Runnable {
+        override fun run() {
+            deslizar()
+            handler.postDelayed(this, INTERVALO)
         }
     }
 
-    private fun setupSplashScreen() {
-        var keepSplashScreenOn = true
-        lifecycleScope.launch {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                delay(2000)
-                keepSplashScreenOn = false
-            }
-        }
+    override fun onServiceConnected() {
+        instancia = this
+    }
 
-        installSplashScreen().setKeepOnScreenCondition {
-            keepSplashScreenOn
+    fun comecar() {
+        parar()
+        mostrarBotaoParar()
+        handler.postDelayed(rolar, INTERVALO)
+    }
+
+    fun parar() {
+        handler.removeCallbacks(rolar)
+        botaoParar?.let { getSystemService(WindowManager::class.java).removeView(it) }
+        botaoParar = null
+    }
+
+    private fun deslizar() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val m = resources.displayMetrics
+            val x = m.widthPixels / 2f
+            val caminho = Path().apply {
+                moveTo(x, m.heightPixels * 0.75f)
+                lineTo(x, m.heightPixels * 0.25f)
+            }
+            val gesto = GestureDescription.Builder()
+                .addStroke(GestureDescription.StrokeDescription(caminho, 0, 300))
+                .build()
+            dispatchGesture(gesto, null, null)
         }
+    }
+
+    private fun mostrarBotaoParar() {
+        val botao = Button(this).apply {
+            text = "PARAR"
+            alpha = 0.7f
+            setOnClickListener { parar() }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            y = 150
+        }
+        getSystemService(WindowManager::class.java).addView(botao, params)
+        botaoParar = botao
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        parar()
+        instancia = null
+        return super.onUnbind(intent)
     }
 }
