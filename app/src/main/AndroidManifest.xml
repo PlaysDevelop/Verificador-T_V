@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://android.com">
+
     <application
         android:label="Auto Scroll"
         android:theme="@android:style/Theme.Material.NoActionBar">
@@ -24,5 +25,7 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/scroll_service" />
         </service>
+
     </application>
+
 </manifest>
