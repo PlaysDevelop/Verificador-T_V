@@ -15,6 +15,16 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+      - name: Corrigir namespace XML
+        run: |
+          python3 -c '
+          import re
+          url = "http://" + "schemas." + "android.com" + "/apk/res/android"
+          for f in ["app/src/main/AndroidManifest.xml", "app/src/main/res/xml/scroll_service.xml"]:
+              txt = open(f).read()
+              txt = re.sub(r"xmlns:android=\"[^\"]+\"", f"xmlns:android=\"{url}\"", txt)
+              open(f, "w").write(txt)
+          '
       - name: Dar permissão ao Gradle
         run: chmod +x gradlew
       - name: Compilar APK
